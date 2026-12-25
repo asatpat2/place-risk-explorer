@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Place risk explorer</title>
+<meta name="claude:search" content="An interactive decision support map of gun-violence risk in 35 U.S. cities, in three steps. A person picks a city, clicks an area on the map or pastes coordinates, reads a plain risk level from low to very high with the reasons, and checks whether a prevention budget would reach that place. Blue hexagon map beside a large result. Also a risk map, hotspot map or spatial DSS.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1420);--ink:light-dark(#101a2b,#eef3fa);--mut:light-dark(#4d5a6e,#a9b6c9);--line:light-dark(#ccd4df,#33425a);--field:light-dark(#e4ecf6,#131f31);--hot:light-dark(#d43d12,#ff8a5c);--btn:light-dark(#0b3a78,#9cc4f5);--btnink:light-dark(#fff,#0c1420);
+--land:light-dark(#e9e8e4,#171c24);--edge:light-dark(#aeaca5,#4a5260);--water:light-dark(#c3d9d6,#0f3236);--road:light-dark(#7d7a74,#9a9891);--bd:light-dark(#b0127f,#ff6fd0);--c0:light-dark(#fff,#1b2a40);--c1:light-dark(#b3cfec,#33588a);--c2:light-dark(#4a86c4,#6fa3db);--c3:light-dark(#072a5c,#f1f7ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;line-height:1.08;margin:0}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:24px}h3{font-size:16px;margin:0 0 6px}p{margin:0;max-width:68ch}
+.wrap{max-width:1240px;margin:auto;padding:22px max(16px,2.5vw)}
+header p{margin-top:8px;color:var(--mut)}
+form,.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:16px}
+label{display:grid;gap:4px;font-weight:500;font-size:14px}
+select,input[type=text],button{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--mut);border-radius:4px;background:var(--bg);color:var(--ink);padding:0 12px}
+input[type=text]{width:100%}.grow{flex:1 1 260px}
+button{cursor:pointer;font-weight:700}button.go{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#msg{margin-top:10px;min-height:24px;font-weight:500}
+.stage{background:var(--field)}
+.stage .wrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+#map{display:block;width:100%;background:var(--land);height:420px;touch-action:manipulation}
+#map path{pointer-events:none;fill:none}#map .near{stroke:var(--edge);stroke-dasharray:4 3}#map .water{fill:var(--water);fill-rule:evenodd}#map .road{stroke:var(--road);stroke-width:1.4;opacity:.75}#map .halo{stroke:var(--bg);stroke-width:6;stroke-linejoin:round;opacity:.9}#map .bound{stroke:var(--bd);stroke-width:3;stroke-linejoin:round}
+#map text{font-size:13px;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:4px;stroke-linejoin:round;pointer-events:none;text-anchor:middle}#map text.rl{font-weight:700;font-size:12px;fill:var(--mut)}
+#map path.h{pointer-events:auto;stroke:var(--land);stroke-width:1;cursor:pointer}#map path.h.f{stroke:var(--hot);stroke-width:2}
+#map #sel{fill:none;stroke:#ffb800;stroke-width:4;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);pointer-events:none}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}.key span{display:flex;gap:6px;align-items:center}.key i{width:16px;height:16px;border:1px solid var(--mut)}
+.big{font-size:clamp(32px,4.4vw,48px)}
+#card>*+*{margin-top:12px}#card .mut,.mut{color:var(--mut);font-size:14px}
+.scale{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-size:14px;text-align:center}
+.scale span::before{content:"";display:block;height:14px;margin-bottom:4px;border:1px solid var(--mut);background:var(--k)}
+.scale .on{font-weight:700}.scale .on::before{outline:3px solid var(--hot);outline-offset:1px}
+.why{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0}.why dt{font-weight:700}.why dd{margin:0}
+.warn{font-weight:500;border:1px solid var(--hot);border-radius:4px;padding:8px 12px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;color:var(--btn)}summary::before{content:"+";width:1.2em;font-size:20px}[open]>summary::before{content:"\2212"}
+details>*+*{margin-top:10px}
+#notes{margin:0;padding-left:18px;font-size:15px}
+a{color:var(--btn)}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}legend{font-weight:500;font-size:14px;padding:0;margin-bottom:4px}
+fieldset label{display:flex;gap:8px;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--mut);border-radius:4px;font-size:15px;cursor:pointer}
+fieldset label:has(:checked){background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+input[type=range]{width:100%;height:44px;accent-color:var(--btn)}
+.ans{margin-top:22px}.ans p+p{margin-top:8px}
+#cities{columns:3 240px;column-gap:32px;font-size:14px}
+#cities div{display:grid;grid-template-columns:7.6em minmax(0,1fr) 2.4em;gap:8px;align-items:center;break-inside:avoid;padding:3px 0}
+#cities s{height:12px;background:var(--c2);text-decoration:none}#cities em{font-style:normal;text-align:right}#cities .on{font-weight:700}#cities .on s{background:var(--hot)}
+@media(max-width:820px){.stage .wrap{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="wrap"><h1>Place risk explorer</h1>
+<p>See how high gun-violence risk is in a place, compared with areas across 35 U.S. cities. For prevention planning only.</p>
+<h2 style="margin-top:22px">1. Choose a place</h2>
+<form id="find"><label>City<select id="city"></select></label>
+<label class="grow">Or paste a location from Google Maps<input type="text" id="loc" autocomplete="off" placeholder="35.1495, -90.0490"></label><button class="go" id="go">Find</button></form>
+<p id="msg" role="status">Loading the map…</p></header>
+<section class="stage"><div class="wrap"><div><h2 style="margin-bottom:10px">2. See its risk</h2>
+<svg id="map" tabindex="0" role="application" aria-label="Map of areas about one mile wide. Click an area, or use the arrow keys."></svg>
+<div class="key"><span><i style="border:3px solid #ffb800;outline:1px solid var(--ink)"></i>Your place</span><span><i style="border:2px solid var(--hot)"></i>Would be funded (step 3)</span><span><i style="height:0;border:0;border-top:3px solid var(--bd)"></i>City boundary</span><span><i style="height:0;border:0;border-top:2px solid var(--road)"></i>Main road</span><span><i style="background:var(--water)"></i>Water</span></div>
+<p class="mut" style="margin-top:6px">Colors match the risk scale. Each area is about one mile wide; north is up. <span id="bnote"></span> Boundaries, roads and water: U.S. Census Bureau.</p></div>
+<div id="card" aria-live="polite"><p class="big" id="top"></p><div class="scale" id="scale" aria-hidden="true"></div><p id="than" style="font-weight:700"></p><p id="freq"></p>
+<div><h3>Why</h3><dl class="why" id="why"></dl></div><p class="warn" id="warn" hidden></p>
+<details id="more"><summary>More detail</summary><p id="incity"></p><ul id="notes"></ul><p><a id="gm" target="_blank" rel="noopener">Open this area in Google Maps</a></p></details></div>
+</div></section>
+<section class="wrap"><h2>3. Would funding reach it?</h2>
+<div class="row"><label class="grow"><span>Areas the budget can fund: <b id="nv"></b></span><input type="range" id="n" min="200" max="1500" step="50" value="500"></label>
+<fieldset><legend>How to share the money</legend><label><input type="radio" name="rule" id="r-nat" value="national" checked>Highest risk first</label><label><input type="radio" name="rule" id="r-min" value="minimum">Highest risk, at least 5 per city</label><label><input type="radio" name="rule" id="r-quo" value="quota">By city population</label></fieldset></div>
+<div class="ans" aria-live="polite"><p class="big" id="fund"></p><p id="hit"></p><p id="mb"></p></div>
+<details id="where"><summary>Funded areas in each city</summary><div id="cities"></div></details></section>
+<section class="stage"><div class="wrap" style="display:block"><h2>Please read before using</h2>
+<ul style="margin:12px 0 0;padding-left:20px;max-width:75ch"><li>Use it to plan prevention, never policing. It describes places, not people.</li><li>“Shooting” here means a mass, accidental, child or teen shooting in 2023–2025. Most shootings of adults are not counted.</li><li>Risk is an estimate from neighborhood conditions, and the reasons shown are not proven causes. Race is not used.</li><li>Check results with people who know the place before deciding.</li></ul>
+<details id="method"><summary>How it works</summary><p>A model trained on neighborhood conditions in 35 cities ranks 11,448 areas, each scored by a model that had not seen it. Incidents come from the Gun Violence Archive; conditions come from Esri demographics and OpenStreetMap, and none of those input values are included here. Ranks compare well between cities, but the exact chance of a shooting does not. No agency has tested the tool yet.</p></details></div></section>
+<script>{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',S=.0101468646,DX=.0152202969,DY=.017574885,X0=-126.181215,Y0=50.2712188;
+const fmt=n=>n.toLocaleString('en-US'),lon=c=>X0+DX*c.col,lat=c=>Y0-DY*c.row-(c.col%2?DY/2:0);
+const G=[['hardship','economic hardship'],['education','education levels'],['vacancy','vacant housing'],['places','local places and services'],['population','population and spending patterns']];
+const B=[[.05,'c3','Very high'],[.2,'c2','High'],[.4,'c1','Medium'],[1,'c0','Low']],level=p=>B.find(b=>p<=b[0]);
+let M,D,by,id,funded=new Set(),st={city:null,cell:null,n:500,rule:'national',loc:''};
+const higher=p=>Math.min(99,Math.floor((1-p)*100));
+const hex=(x,y,r)=>[0,1,2,3,4,5].map(k=>(k?'L':'M')+(x+r.x*Math.cos(k*Math.PI/3)).toFixed(1)+' '+(y+r.y*Math.sin(k*Math.PI/3)).toFixed(1)).join('')+'Z';
+let pos=new Map();
+function plan(){const p=M.plans[st.n];funded=new Set();
+ if(st.rule==='national')D.slice(0,st.n).forEach(c=>funded.add(c));
+ else if(st.rule==='quota')by.forEach((a,i)=>a.slice(0,p.q[i]).forEach(c=>funded.add(c)));
+ else{by.forEach(a=>a.slice(0,5).forEach(c=>funded.add(c)));for(const c of D){if(funded.size>=st.n)break;funded.add(c)}}
+ const r=p[st.rule],k=M.cities.map((c,i)=>by[i].filter(x=>funded.has(x)).length);
+ $('nv').textContent=fmt(st.n);$('n').value=st.n;$('hit').textContent=`${fmt(r.hit)} of the ${fmt(r.cells)} funded areas had a shooting. ${k.filter(Boolean).length} of 35 cities receive funds.`;$('mb').textContent=`Fairness check: ${Math.round(r.mb*100)}% of funded areas are majority-Black. These areas make up 44% of all areas that had a shooting.`;
+ const mx=Math.max(...k);$('cities').replaceChildren(...k.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]).map(([v,i])=>{const d=document.createElement('div');if(i===st.city)d.className='on';const a=document.createElement('span'),b=document.createElement('span'),s=document.createElement('s'),e=document.createElement('em');a.textContent=M.cities[i];s.style.display='block';s.style.width=v/mx*100+'%';b.append(s);e.textContent=v;d.append(a,b,e);return d}))}
+const ctx=new Map(),busy=new Set(),nap=t=>new Promise(r=>setTimeout(r,t));let E;
+async function get(u,as){for(let t=0;;t++)try{const r=await fetch(u);if(!r.ok)throw Error(u+' '+r.status);return await r[as]()}catch(e){if(t>3)throw e;await nap(400*2**t)}}
+async function load(i){if(ctx.has(i)||busy.has(i))return;busy.add(i);try{ctx.set(i,await get(`map/${i}.json`,'json'))}catch(e){console.error(e);await nap(5000);busy.delete(i);return}busy.delete(i);if(i===st.city)draw()}
+function draw(){const ci=st.city,e=E[ci],j={near:[],roads:[],water:[],...ctx.get(ci),...e};load(ci);const a=by[ci],w=$('map').clientWidth;if(!w)return;
+ const [x0,y0,x1,y1]=j.box,k=Math.cos((y0+y1)/2*Math.PI/180);
+ const h=Math.max(220,Math.min(620,w*(y1-y0)/((x1-x0)*k)));$('map').style.height=h+'px';
+ const z=Math.min(w/((x1-x0)*k),h/(y1-y0)),ox=(w-(x1-x0)*k*z)/2,oy=(h-(y1-y0)*z)/2,r={x:S*k*z,y:S*z},X=v=>ox+(v-x0)*k*z,Y=v=>oy+(y1-v)*z;pos=new Map();
+ $('map').setAttribute('viewBox',`0 0 ${w} ${h}`);const f=document.createDocumentFragment();
+ const add=(c,d)=>{const p=document.createElementNS(NS,'path');p.setAttribute('class',c);p.setAttribute('d',d);f.append(p);return p};
+ const line=(rs,e)=>rs.map(q=>{let d='';for(let n=0;n<q.length;n+=2)d+=(n?'L':'M')+X(q[n]).toFixed(1)+' '+Y(q[n+1]).toFixed(1);return d+e}).join('');
+ if(j){add('near',line(j.near.flatMap(n=>n.r),'Z'));add('water',line(j.water,'Z'))}
+ const full=[];for(const c of [...a].sort((p,q)=>funded.has(p)-funded.has(q))){const x=X(lon(c)),y=Y(lat(c)),p=add(funded.has(c)?'h f':'h',hex(x,y,r));p.style.fill=`var(--${level(c.rank/D.length)[1]})`;p.onclick=()=>pick(c);pos.set(c,p);full.push([x,y])}
+ if(j){add('road',line(j.roads.flatMap(n=>n.r),''));const d=line(j.city,'Z');const hl=add('halo',d),bd=add('bound',d);if(bd.getTotalLength()>9*w){bd.style.strokeWidth=1.6;hl.style.strokeWidth=3.2}
+  const used=[],text=(t,x,y,c)=>{const hw=t.length*3.7+4;if(x<hw||x>w-hw||y<14||y>h-6||used.some(u=>Math.abs(u[0]-x)<u[2]+hw&&Math.abs(u[1]-y)<17)||full.some(q=>Math.abs(q[0]-x)<hw+r.x*.6&&Math.abs(q[1]-y)<8+r.y*.6))return false;used.push([x,y,hw]);const e=document.createElementNS(NS,'text');e.setAttribute('x',x);e.setAttribute('y',y+4);if(c)e.setAttribute('class',c);e.textContent=t;f.append(e);return true};
+  let m=0;for(const n of j.near)if(n.p&&m<10&&text(n.n,X(n.p[0]),Y(n.p[1])))m++;
+  for(const n of j.roads.filter(n=>/^I-/.test(n.n))){const pts=n.r.flatMap(q=>q.reduce((o,v,i)=>i%2?o:[...o,[X(v),Y(q[i+1])]],[])).sort((p,q)=>Math.min(p[0],w-p[0],p[1],h-p[1])-Math.min(q[0],w-q[0],q[1],h-q[1]));for(const p of pts)if(text(n.n.replace(/^I-\s*/,'I-'),p[0],p[1],'rl'))break}}
+ $('bnote').textContent=j.out>=5?`In ${M.cities[ci]}, about ${j.out}% of the study areas fall outside today’s boundary.`:'';
+ const s=document.createElementNS(NS,'path');s.id='sel';f.append(s);$('map').replaceChildren(f);mark()}
+function mark(){const p=pos.get(st.cell);if(p&&$('sel'))$('sel').setAttribute('d',p.getAttribute('d'))}
+function card(){const c=st.cell,n=D.length,p=c.rank/n,a=by[c.city],city=M.cities[c.city],b=M.bands.find(b=>p<=b.to),L=level(p),q=c.lr/n,o=M.oe[c.city],t=[],w=[];
+ $('top').textContent=L[2]+' risk';$('scale').innerHTML=[...B].reverse().map(x=>`<span class="${x===L?'on':''}" style="--k:var(--${x[1]})">${x[2]}</span>`).join('');
+ const h=higher(p);$('than').textContent=h?`Higher than ${h}% of areas in the 35 cities.`:'Among the lowest-ranked areas in the 35 cities.';
+ $('freq').textContent=`${b.rate<.01?'Fewer than 1':'About '+Math.round(b.rate*100)} in 100 areas ranked like this one had a shooting in 2023–2025. The average is 13 in 100.`;
+ const pick2=f=>G.filter(([k])=>f(c[k])).sort((x,y)=>Math.abs(c[y[0]])-Math.abs(c[x[0]])).map(x=>x[1]).join(', ')||'nothing stands out';
+ $('why').replaceChildren(...[['Raises risk',pick2(v=>v>0)],['Lowers risk',pick2(v=>v<0)]].flatMap(([x,y])=>{const d=document.createElement('dt'),e=document.createElement('dd');d.textContent=x;e.textContent=y;return[d,e]}));
+ if(c.flag&1)w.push('Fewer than 100 people live here, so this estimate is weak.');if(c.flag&2)w.push('Less than half of this area lies inside the city, so this estimate is weak.');
+ if(Math.abs(p-q)>.1)w.push(`A second model ranks this place ${q>p?'lower':'higher'}, so treat this result as less certain.`);
+ $('warn').hidden=!w.length;$('warn').textContent=w.join(' ');
+ $('incity').textContent=`Rank ${fmt(c.rank)} of ${fmt(n)} areas overall, and ${fmt(a.indexOf(c)+1)} of ${fmt(a.length)} in ${city} (1 is the highest risk).`;
+ t.push(`A second model ranks it ${fmt(c.lr)} of ${fmt(n)}.`);if(o<.85)t.push(`In ${city}, fewer areas had shootings than the model expects.`);if(o>1.15)t.push(`In ${city}, more areas had shootings than the model expects.`);
+ $('notes').replaceChildren(...t.map(x=>{const l=document.createElement('li');l.textContent=x;return l}));$('gm').href=`https://www.google.com/maps/search/?api=1&query=${lat(c).toFixed(5)},${lon(c).toFixed(5)}`;
+ $('fund').textContent=funded.has(c)?'Yes, this place would be funded':'No, this place would not be funded'}
+function pick(c){const ch=c.city!==st.city;st.cell=c;st.city=c.city;$('city').value=c.city;if(ch){plan();draw()}else mark();card()}
+function find(s){const m=s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||s.match(/(-?\d+(?:\.\d+)?)\s*°?\s*N?\s*[, ]\s*(-?\d+(?:\.\d+)?)/i);if(!m)return say('Location not recognized. In Google Maps, right-click the place, click the two numbers to copy them, and paste them here. The map still shows the last place.');
+ let y=+m[1],x=+m[2];if(/\d\s*°?\s*W/i.test(s)&&x>0)x=-x;const c0=Math.round((x-X0)/DX);let best,bd=1e9;
+ for(let c=c0-1;c<=c0+1;c++){const o=c%2?DY/2:0,r0=Math.round((Y0-o-y)/DY);for(let r=r0-1;r<=r0+1;r++){const d=(lon({col:c})-x)**2+(Y0-DY*r-o-y)**2;if(d<bd){bd=d;best=c+'-'+r}}}
+ const hit=id.get(best);if(hit){pick(hit);return say(`Found it in ${M.cities[hit.city]}. The result is below.`)}
+ let nd=1e9,nc;for(const c of D){const d=((lon(c)-x)*Math.cos(y*Math.PI/180))**2+(lat(c)-y)**2;if(d<nd){nd=d;nc=c}}
+ say(`No result: this place is outside the 35 cities. The nearest is ${M.cities[nc.city]}, about ${fmt(Math.max(1,Math.round(Math.sqrt(nd)*69)))} miles away. The map still shows the last place.`)}
+const say=t=>{$('msg').textContent=t};
+$('find').onsubmit=e=>{e.preventDefault();if(D)find(st.loc=$('loc').value.trim())};$('loc').oninput=()=>{st.loc=$('loc').value};
+$('city').onchange=()=>{const a=by[+$('city').value];pick(a[Math.floor(a.length/10)]);say(`Showing ${M.cities[st.city]}. Click any area on the map.`)};
+$('n').oninput=()=>{st.n=+$('n').value;plan();draw();card()};document.querySelectorAll('[name=rule]').forEach(r=>{r.onchange=()=>{st.rule=r.value;plan();draw();card()}});
+$('map').onkeydown=e=>{const v={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(!v||!D)return;e.preventDefault();const c=st.cell;for(const r of v[0]?[0,c.col%2?1:-1]:[v[1]]){const h=id.get((c.col+v[0])+'-'+(c.row+r));if(h&&h.city===c.city)return pick(h)}};
+async function start(s){try{const [m,t,b]=await Promise.all([get('meta.json','json'),get('data.csv','text'),get('boundaries.json','json')]);M=m;E=b;const [h,...l]=t.trim().split('\n'),k=h.trim().split(',');D=l.map(x=>{const v=x.split(',');return Object.fromEntries(k.map((n,i)=>[n,+v[i]]))});
+ by=M.cities.map((_,i)=>D.filter(c=>c.city===i));id=new Map(D.map(c=>[c.col+'-'+c.row,c]));M.cities.forEach((c,i)=>$('city').add(new Option(c,i)));
+ if(M.plans[s.n])st.n=s.n;if(['national','minimum','quota'].includes(s.rule))st.rule=s.rule;if(s.loc)$('loc').value=st.loc=s.loc;document.querySelector(`[value=${st.rule}]`).checked=true;
+ const mem=by[M.cities.indexOf('Memphis')],c=id.get(s.cell)||mem.reduce((a,b)=>Math.abs(b.rank-500)<Math.abs(a.rank-500)?b:a);st.city=c.city;plan();pick(c);$('city').value=c.city;draw();say('Showing an example in Memphis. Click any area on the map, or choose another place.');
+ const ro=new ResizeObserver(draw);ro.observe($('map'))}catch(e){say('The map data did not load. Reload the page to try again.');console.error(e)}}
+const H=window.claude?.hot;H?.snapshot?.(()=>({cell:st.cell&&st.cell.col+'-'+st.cell.row,n:st.n,rule:st.rule,loc:st.loc}));H?.ready?H.ready(d=>start(d||{})):start(H?.data??{});
+}</script></body></html>
